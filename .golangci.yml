@@ -97,6 +97,7 @@ formatters:
         - default
         - prefix(tuifeed)
     gofumpt:
+      module-path: tuifeed
       extra:
         group-params: true
         clothe-returns: true

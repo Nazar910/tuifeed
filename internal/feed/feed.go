@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"path"
 
 	htmlToMd "github.com/JohannesKaufmann/html-to-markdown/v2"
 	"github.com/charmbracelet/glamour"
@@ -63,12 +62,7 @@ func (s Service) fetchFeed(ctx context.Context, url string) (RSS, error) {
 }
 
 func (s Service) readFeeds() ([]string, error) {
-	dir, err := os.Getwd()
-	if err != nil {
-		return nil, fmt.Errorf("failed to get current dir: %v", err)
-	}
-
-	f, err := os.Open(path.Join(dir, s.feedsPath))
+	f, err := os.Open(s.feedsPath)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open feeds.json file: %v", err)
 	}
@@ -86,15 +80,15 @@ func (s Service) FetchRSSItems(ctx context.Context) ([]RSS, error) {
 		return []RSS{}, err
 	}
 
-	rssItems := make([]RSS, 0)
+	rssItems := make([]RSS, len(feeds))
 
-	for _, feedURL := range feeds {
+	for i, feedURL := range feeds {
 		rss, err := s.fetchFeed(ctx, feedURL)
 		if err != nil {
-			fmt.Errorf("failed to fetch rss for %s", feedURL)
+			return nil, fmt.Errorf("failed to fetch rss for %s", feedURL)
 		}
 
-		rssItems = append(rssItems, rss)
+		rssItems[i] = rss
 	}
 
 	if len(rssItems) == 0 {
