@@ -48,13 +48,13 @@ Add your feeds to `data/feeds.json`, e.g. you want to follow Andrew Kelley (crea
 Run:
 
 ```bash
-go run .
+go run ./app
 ```
 
 Or build a binary:
 
 ```bash
-go build -o tuifeed .
+go build -o tuifeed ./app
 ./tuifeed
 ```
 
@@ -73,12 +73,19 @@ go build -o tuifeed .
 ## Project structure
 
 ```
-terminal-rss-reader-go/
-├── main.go        # TUI model, update loop, rendering
-├── feed.go        # RSS fetching, parsing, article rendering
+tuifeed/
+├── app/
+│   └── main.go        # Application entrypoint
+├── internal/
+│   ├── feed/
+│   │   └── feed.go    # RSS fetching, parsing, article rendering
+│   └── tui/
+│       └── model.go   # TUI model, update loop, rendering
 ├── go.mod
+├── Makefile
+├── .golangci.yml
 └── data/
-    └── feeds.json # Your feed URLs (gitignored, local only)
+    └── feeds.json     # Your feed URLs (gitignored, local only)
 ```
 
 `data/` is gitignored so your feed list stays local.

@@ -1,19 +1,13 @@
-package main
+package tui
 
 import (
 	"fmt"
-	"log"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
-)
 
-func main() {
-	p := tea.NewProgram(initialModel(), tea.WithAltScreen())
-	if _, err := p.Run(); err != nil {
-		log.Fatalf("Got unexpected error: %v", err)
-	}
-}
+	"tuifeed/internal/feed"
+)
 
 type Mode int
 
@@ -23,7 +17,7 @@ const (
 	ArticleView
 )
 
-type model struct {
+type Model struct {
 	mode Mode
 	// article body in view mode
 	// each elem is a line
@@ -31,7 +25,7 @@ type model struct {
 
 	article article
 
-	rssItems []RSS
+	rssItems []feed.RSS
 
 	rssCursor   int
 	rssSelected int
@@ -66,20 +60,20 @@ func (a *article) down() {
 	a.start += step
 }
 
-func initialModel() model {
-	return model{}
+func InitialModel() Model {
+	return Model{}
 }
 
 type errMsg struct{ err error }
 
 func (e errMsg) Error() string { return e.err.Error() }
 
-type rssLoadSuccess struct{ rssItems []RSS }
+type rssLoadSuccess struct{ rssItems []feed.RSS }
 type articleLoadSuccess struct{ body []string }
 
-func (m model) Init() tea.Cmd {
+func (m Model) Init() tea.Cmd {
 	return func() tea.Msg {
-		rssItems, err := fetchRssItems()
+		rssItems, err := feed.FetchRSSItems()
 
 		if err != nil {
 			return errMsg{err}
@@ -89,7 +83,7 @@ func (m model) Init() tea.Cmd {
 	}
 }
 
-func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case errMsg:
 		m.err = msg.err
@@ -140,7 +134,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.articleSelected = m.articleCursor
 				l := m.rssItems[m.rssSelected].Channel.Items[m.articleSelected].Link
 				return m, func() tea.Msg {
-					body, err := fetchArticle(l)
+					body, err := feed.FetchArticle(l)
 
 					if err != nil {
 						return errMsg{err}
@@ -159,7 +153,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m model) View() string {
+func (m Model) View() string {
 	if m.err != nil {
 		return m.err.Error()
 	}
@@ -179,7 +173,7 @@ func (m model) View() string {
 	return "There will be list of articles here someday"
 }
 
-func renderRssSelect(m model) string {
+func renderRssSelect(m Model) string {
 	var sb strings.Builder
 
 	for i, rss := range m.rssItems {
@@ -199,7 +193,7 @@ func renderRssSelect(m model) string {
 	return sb.String()
 }
 
-func renderArticleSelect(m model) string {
+func renderArticleSelect(m Model) string {
 	var sb strings.Builder
 
 	for i, item := range m.rssItems[m.rssSelected].Channel.Items {
@@ -219,6 +213,6 @@ func renderArticleSelect(m model) string {
 
 }
 
-func renderArticleView(m model) string {
+func renderArticleView(m Model) string {
 	return strings.Join(m.body[m.article.start:m.article.start+m.article.viewHeight], "\n")
 }

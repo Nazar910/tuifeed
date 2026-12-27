@@ -1,4 +1,4 @@
-package main
+package feed
 
 import (
 	"encoding/json"
@@ -73,7 +73,7 @@ func fetchFeed(url string) (RSS, error) {
 	return rss, err
 }
 
-func fetchRssItems() ([]RSS, error) {
+func FetchRSSItems() ([]RSS, error) {
 	feeds, err := readFeeds()
 
 	if err != nil {
@@ -82,11 +82,11 @@ func fetchRssItems() ([]RSS, error) {
 
 	rssItems := make([]RSS, 0)
 
-	for _, feed := range feeds {
-		rss, err := fetchFeed(feed)
+	for _, feedURL := range feeds {
+		rss, err := fetchFeed(feedURL)
 
 		if err != nil {
-			fmt.Errorf("failed to fetch rss for %s", feed)
+			fmt.Errorf("failed to fetch rss for %s", feedURL)
 		}
 
 		rssItems = append(rssItems, rss)
@@ -99,7 +99,7 @@ func fetchRssItems() ([]RSS, error) {
 	return rssItems, nil
 }
 
-func fetchArticle(url string) (string, error) {
+func FetchArticle(url string) (string, error) {
 	response, err := http.Get(url)
 
 	if err != nil {
