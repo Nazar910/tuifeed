@@ -1,6 +1,7 @@
 package feed
 
 import (
+	"context"
 	"encoding/json"
 	"encoding/xml"
 	"errors"
@@ -12,26 +13,6 @@ import (
 	htmlToMd "github.com/JohannesKaufmann/html-to-markdown/v2"
 	"github.com/charmbracelet/glamour"
 )
-
-func readFeeds() ([]string, error) {
-	dir, err := os.Getwd()
-
-	if err != nil {
-		return nil, fmt.Errorf("failed to get current dir: %v", err)
-	}
-
-	f, err := os.Open(path.Join(dir, "data/feeds.json"))
-
-	if err != nil {
-		return nil, fmt.Errorf("failed to open feeds.json file: %v", err)
-	}
-
-	defer f.Close()
-
-	var feeds []string
-	err = json.NewDecoder(f).Decode(&feeds)
-	return feeds, err
-}
 
 type RSS struct {
 	Channel Channel `xml:"channel"`
@@ -58,9 +39,17 @@ type Image struct {
 	Title string `xml:"title"`
 }
 
-func fetchFeed(url string) (RSS, error) {
-	response, err := http.Get(url)
+type Service struct {
+	feedsPath  string
+	httpClient *http.Client
+}
 
+func NewService(feedsPath string, httpClient *http.Client) *Service {
+	return &Service{feedsPath: feedsPath, httpClient: httpClient}
+}
+
+func (s Service) fetchFeed(ctx context.Context, url string) (RSS, error) {
+	response, err := s.httpClient.Get(url)
 	if err != nil {
 		return RSS{}, err
 	}
@@ -73,9 +62,26 @@ func fetchFeed(url string) (RSS, error) {
 	return rss, err
 }
 
-func FetchRSSItems() ([]RSS, error) {
-	feeds, err := readFeeds()
+func (s Service) readFeeds() ([]string, error) {
+	dir, err := os.Getwd()
+	if err != nil {
+		return nil, fmt.Errorf("failed to get current dir: %v", err)
+	}
 
+	f, err := os.Open(path.Join(dir, s.feedsPath))
+	if err != nil {
+		return nil, fmt.Errorf("failed to open feeds.json file: %v", err)
+	}
+
+	defer f.Close()
+
+	var feeds []string
+	err = json.NewDecoder(f).Decode(&feeds)
+	return feeds, err
+}
+
+func (s Service) FetchRSSItems(ctx context.Context) ([]RSS, error) {
+	feeds, err := s.readFeeds()
 	if err != nil {
 		return []RSS{}, err
 	}
@@ -83,8 +89,7 @@ func FetchRSSItems() ([]RSS, error) {
 	rssItems := make([]RSS, 0)
 
 	for _, feedURL := range feeds {
-		rss, err := fetchFeed(feedURL)
-
+		rss, err := s.fetchFeed(ctx, feedURL)
 		if err != nil {
 			fmt.Errorf("failed to fetch rss for %s", feedURL)
 		}
@@ -99,9 +104,8 @@ func FetchRSSItems() ([]RSS, error) {
 	return rssItems, nil
 }
 
-func FetchArticle(url string) (string, error) {
-	response, err := http.Get(url)
-
+func (s Service) FetchArticle(ctx context.Context, url string) (string, error) {
+	response, err := s.httpClient.Get(url)
 	if err != nil {
 		return "", err
 	}
@@ -109,7 +113,6 @@ func FetchArticle(url string) (string, error) {
 	defer response.Body.Close()
 
 	md, err := htmlToMd.ConvertReader(response.Body)
-
 	if err != nil {
 		return "", fmt.Errorf("error while converting html to md: %v", err)
 	}

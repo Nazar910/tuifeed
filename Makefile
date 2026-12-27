@@ -1,7 +1,11 @@
-.PHONY: lint lint-fix
+.PHONY: build-check lint lint-fix
+
+build-check:
+	go build -o /dev/null ./app
 
 lint:
 	go tool golangci-lint run ./...
 
 lint-fix:
 	go tool golangci-lint run --fix ./...
+

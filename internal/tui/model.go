@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
@@ -18,6 +19,8 @@ const (
 )
 
 type Model struct {
+	fetcher FeedFetcher
+
 	mode Mode
 	// article body in view mode
 	// each elem is a line
@@ -60,21 +63,27 @@ func (a *article) down() {
 	a.start += step
 }
 
-func InitialModel() Model {
-	return Model{}
+type FeedFetcher interface {
+	FetchRSSItems(ctx context.Context) ([]feed.RSS, error)
+	FetchArticle(ctx context.Context, url string) (string, error)
+}
+
+func InitialModel(fetcher FeedFetcher) Model {
+	return Model{fetcher: fetcher}
 }
 
 type errMsg struct{ err error }
 
 func (e errMsg) Error() string { return e.err.Error() }
 
-type rssLoadSuccess struct{ rssItems []feed.RSS }
-type articleLoadSuccess struct{ body []string }
+type (
+	rssLoadSuccess     struct{ rssItems []feed.RSS }
+	articleLoadSuccess struct{ body []string }
+)
 
 func (m Model) Init() tea.Cmd {
 	return func() tea.Msg {
-		rssItems, err := feed.FetchRSSItems()
-
+		rssItems, err := m.fetcher.FetchRSSItems(context.TODO())
 		if err != nil {
 			return errMsg{err}
 		}
@@ -134,8 +143,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.articleSelected = m.articleCursor
 				l := m.rssItems[m.rssSelected].Channel.Items[m.articleSelected].Link
 				return m, func() tea.Msg {
-					body, err := feed.FetchArticle(l)
-
+					body, err := m.fetcher.FetchArticle(context.TODO(), l)
 					if err != nil {
 						return errMsg{err}
 					}
@@ -210,7 +218,6 @@ func renderArticleSelect(m Model) string {
 	}
 
 	return sb.String()
-
 }
 
 func renderArticleView(m Model) string {
