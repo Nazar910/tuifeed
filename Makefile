@@ -1,14 +1,20 @@
-.PHONY: build-check lint lint-fix test
+GOLANGCI := go tool golangci-lint
+
+.DEFAULT_GOAL := check
+.PHONY: check build-check lint lint-fix test
+
+check: build-check lint test
+	@echo "✓ compile + lint passed + test passed"
 
 build-check:
 	go build -o /dev/null ./app
 
 lint:
-	go tool golangci-lint run ./...
+	${GOLANGCI} run ./...
 
 lint-fix:
-	go tool golangci-lint run --fix ./...
+	${GOLANGCI} run --fix ./...
 
 test:
-	go test -race ./...
+	go test -race -timeout=5s ./...
 
