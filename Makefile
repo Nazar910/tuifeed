@@ -1,7 +1,7 @@
 GOLANGCI := go tool golangci-lint
 
 .DEFAULT_GOAL := check
-.PHONY: check build-check lint lint-fix test
+.PHONY: check build-check lint lint-fix test build-release
 
 check: build-check lint test
 	@echo "✓ compile + lint passed + test passed"
@@ -17,4 +17,7 @@ lint-fix:
 
 test:
 	go test -race -timeout=5s ./...
+
+build-release:
+	go build -trimpath -ldflags="-s -w" -o bin/tuifeed ./app
 
