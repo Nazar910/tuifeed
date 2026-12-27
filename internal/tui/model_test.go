@@ -6,8 +6,9 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"tuifeed/internal/feed"
 	"tuifeed/internal/tui"
@@ -60,16 +61,17 @@ func sampleFeeds() []feed.RSS {
 	}
 }
 
-func keyMsg(key string) tea.KeyMsg {
+func keyMsg(key string) tea.KeyPressMsg {
 	switch key {
 	case "enter":
-		return tea.KeyMsg{Type: tea.KeyEnter}
+		return tea.KeyPressMsg{Code: tea.KeyEnter}
 	case "esc":
-		return tea.KeyMsg{Type: tea.KeyEsc}
+		return tea.KeyPressMsg{Code: tea.KeyEscape}
 	case "ctrl+c":
-		return tea.KeyMsg{Type: tea.KeyCtrlC}
+		return tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}
 	default:
-		return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(key)}
+		r, _ := utf8.DecodeRuneInString(key)
+		return tea.KeyPressMsg{Code: r, Text: key}
 	}
 }
 
@@ -112,14 +114,14 @@ func TestModel_BrowseAndBackNavigation(t *testing.T) {
 	m := loadModel(t, fake)
 
 	// Feed list displays loaded feeds.
-	if view := m.View(); !strings.Contains(view, "Feed One") || !strings.Contains(view, "Feed Two") {
+	if view := m.View().Content; !strings.Contains(view, "Feed One") || !strings.Contains(view, "Feed Two") {
 		t.Fatalf("feed list missing feeds:\n%s", view)
 	}
 
 	// Select second feed -> shows its articles.
 	m, _ = m.Update(keyMsg("j"))
 	m, _ = m.Update(keyMsg("enter"))
-	if view := m.View(); !strings.Contains(view, "Two-A") || !strings.Contains(view, "Two-B") {
+	if view := m.View().Content; !strings.Contains(view, "Two-A") || !strings.Contains(view, "Two-B") {
 		t.Fatalf("article list missing Feed Two articles:\n%s", view)
 	}
 
@@ -139,18 +141,18 @@ func TestModel_BrowseAndBackNavigation(t *testing.T) {
 		t.Fatalf("fetched URLs = %v, want %v", fake.fetchedURLs, wantURLs)
 	}
 
-	if view := m.View(); !strings.Contains(view, "Article headline") {
+	if view := m.View().Content; !strings.Contains(view, "Article headline") {
 		t.Fatalf("article view missing content:\n%s", view)
 	}
 
 	// Esc steps back through article list and feed list.
 	m, _ = m.Update(keyMsg("esc"))
-	if view := m.View(); !strings.Contains(view, "Two-A") {
+	if view := m.View().Content; !strings.Contains(view, "Two-A") {
 		t.Fatalf("expected article list after esc, got:\n%s", view)
 	}
 
 	m, _ = m.Update(keyMsg("esc"))
-	if view := m.View(); !strings.Contains(view, "Feed One") {
+	if view := m.View().Content; !strings.Contains(view, "Feed One") {
 		t.Fatalf("expected feed list after second esc, got:\n%s", view)
 	}
 }
@@ -168,8 +170,8 @@ func TestModel_ErrorsQuit(t *testing.T) {
 		m, cmd := m.Update(m.Init()())
 		assertQuitCmd(t, cmd)
 
-		if !strings.Contains(m.View(), "failed to load feeds") {
-			t.Fatalf("View() = %q, want feed error", m.View())
+		if !strings.Contains(m.View().Content, "failed to load feeds") {
+			t.Fatalf("View() = %q, want feed error", m.View().Content)
 		}
 	})
 
@@ -189,8 +191,8 @@ func TestModel_ErrorsQuit(t *testing.T) {
 		m, quitCmd := m.Update(cmd())
 		assertQuitCmd(t, quitCmd)
 
-		if !strings.Contains(m.View(), "failed to load article") {
-			t.Fatalf("View() = %q, want article error", m.View())
+		if !strings.Contains(m.View().Content, "failed to load article") {
+			t.Fatalf("View() = %q, want article error", m.View().Content)
 		}
 	})
 }

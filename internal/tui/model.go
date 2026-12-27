@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"tuifeed/internal/feed"
 )
@@ -111,7 +111,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		// reset to the start of the article for now
 		m.article.viewHeight = msg.Height
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		switch msg.String() {
 		case "ctrl+c", "q":
 			return m, tea.Quit
@@ -161,24 +161,26 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m Model) View() string {
-	if m.err != nil {
-		return m.err.Error()
+func (m Model) View() tea.View {
+	var content string
+
+	switch {
+	case m.err != nil:
+		content = m.err.Error()
+	case m.mode == RssSelect:
+		content = renderRssSelect(m)
+	case m.mode == ArticleSelect:
+		content = renderArticleSelect(m)
+	case m.mode == ArticleView:
+		content = renderArticleView(m)
+	default:
+		content = "There will be list of articles here someday"
 	}
 
-	if m.mode == RssSelect {
-		return renderRssSelect(m)
-	}
+	v := tea.NewView(content)
+	v.AltScreen = true
 
-	if m.mode == ArticleSelect {
-		return renderArticleSelect(m)
-	}
-
-	if m.mode == ArticleView {
-		return renderArticleView(m)
-	}
-
-	return "There will be list of articles here someday"
+	return v
 }
 
 func renderRssSelect(m Model) string {

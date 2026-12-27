@@ -22,7 +22,7 @@ Fetches your RSS feeds and lets you read them without leaving the terminal. Thre
 
 ## Getting started
 
-**Prerequisites:** Go 1.21+, internet access.
+**Prerequisites:** Go 1.26+, internet access.
 
 ```bash
 git clone git@github.com:Nazar910/tuifeed.git

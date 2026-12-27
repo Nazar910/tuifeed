@@ -9,8 +9,8 @@ import (
 	"net/http"
 	"os"
 
+	"charm.land/glamour/v2"
 	htmlToMd "github.com/JohannesKaufmann/html-to-markdown/v2"
-	"github.com/charmbracelet/glamour"
 )
 
 type RSS struct {
