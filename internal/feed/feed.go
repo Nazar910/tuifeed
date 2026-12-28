@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"sync"
 
 	"charm.land/glamour/v2"
 	htmltomd "github.com/JohannesKaufmann/html-to-markdown/v2"
@@ -61,15 +62,34 @@ func (s Service) FetchRSSItems(ctx context.Context) ([]RSS, error) {
 		return []RSS{}, err
 	}
 
+	if len(feeds) == 0 {
+		return []RSS{}, ErrEmptyFeedsList
+	}
+
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
 	rssItems := make([]RSS, len(feeds))
+	errs := make([]error, len(feeds))
 
+	var wg sync.WaitGroup
 	for i, feedURL := range feeds {
-		rss, err := s.fetchFeed(ctx, feedURL)
-		if err != nil {
-			return nil, fmt.Errorf("failed to fetch rss for %s: %w", feedURL, err)
-		}
+		wg.Go(func() {
+			rss, fetchErr := s.fetchFeed(ctx, feedURL)
+			if fetchErr != nil {
+				errs[i] = fmt.Errorf("failed to fetch rss for %s: %w", feedURL, fetchErr)
+				cancel()
+				return
+			}
 
-		rssItems[i] = rss
+			rssItems[i] = rss
+		})
+	}
+	wg.Wait()
+
+	err = errors.Join(errs...)
+	if err != nil {
+		return nil, err
 	}
 
 	if len(rssItems) == 0 {
