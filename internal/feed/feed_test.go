@@ -231,7 +231,7 @@ func TestService_FetchRSSItems_Errors(t *testing.T) {
 
 var ansiPattern = regexp.MustCompile(`\x1b\[[0-9;]*[a-zA-Z]`)
 
-// removes ANSI escape code glamour adds when rendering md
+// removes ANSI escape code glamour adds when rendering md.
 func stripANSI(s string) string {
 	return ansiPattern.ReplaceAllString(s, "")
 }

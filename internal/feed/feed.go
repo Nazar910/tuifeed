@@ -47,31 +47,51 @@ func NewService(feedsPath string, httpClient *http.Client) *Service {
 	return &Service{feedsPath: feedsPath, httpClient: httpClient}
 }
 
-func (s Service) fetchFeed(ctx context.Context, url string) (RSS, error) {
-	response, err := s.httpClient.Get(url)
+func (s Service) fetchFeed(ctx context.Context, url string) (rss RSS, err error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, http.NoBody)
 	if err != nil {
-		return RSS{}, err
+		return RSS{}, fmt.Errorf("create feed http request: %w", err)
 	}
 
-	defer response.Body.Close()
+	response, err := s.httpClient.Do(request)
+	if err != nil {
+		return RSS{}, fmt.Errorf("feed http request: %w", err)
+	}
 
-	var rss RSS
+	defer func() {
+		cerr := response.Body.Close()
+		if cerr != nil {
+			err = errors.Join(err, fmt.Errorf("close response body: %w", cerr))
+		}
+	}()
+
 	err = xml.NewDecoder(response.Body).Decode(&rss)
+	if err != nil {
+		return RSS{}, fmt.Errorf("feed response xml decode: %w", err)
+	}
 
-	return rss, err
+	return rss, nil
 }
 
-func (s Service) readFeeds() ([]string, error) {
+func (s Service) readFeeds() (feeds []string, err error) {
 	f, err := os.Open(s.feedsPath)
 	if err != nil {
-		return nil, fmt.Errorf("failed to open feeds.json file: %v", err)
+		return nil, fmt.Errorf("failed to open feeds.json file: %w", err)
 	}
 
-	defer f.Close()
+	defer func() {
+		cerr := f.Close()
+		if cerr != nil {
+			err = errors.Join(err, fmt.Errorf("close file error: %w", cerr))
+		}
+	}()
 
-	var feeds []string
 	err = json.NewDecoder(f).Decode(&feeds)
-	return feeds, err
+	if err != nil {
+		return nil, fmt.Errorf("feed.json content decode: %w", err)
+	}
+
+	return feeds, nil
 }
 
 func (s Service) FetchRSSItems(ctx context.Context) ([]RSS, error) {
@@ -98,20 +118,33 @@ func (s Service) FetchRSSItems(ctx context.Context) ([]RSS, error) {
 	return rssItems, nil
 }
 
-func (s Service) FetchArticle(ctx context.Context, url string) (string, error) {
-	response, err := s.httpClient.Get(url)
+func (s Service) FetchArticle(ctx context.Context, url string) (out string, err error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, http.NoBody)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("fetch article http request: %w", err)
 	}
 
-	defer response.Body.Close()
+	response, err := s.httpClient.Do(request)
+	if err != nil {
+		return "", fmt.Errorf("fetch article http: %w", err)
+	}
+
+	defer func() {
+		cerr := response.Body.Close()
+		if cerr != nil {
+			err = errors.Join(err, fmt.Errorf("close response error: %w", cerr))
+		}
+	}()
 
 	md, err := htmlToMd.ConvertReader(response.Body)
 	if err != nil {
-		return "", fmt.Errorf("error while converting html to md: %v", err)
+		return "", fmt.Errorf("error while converting html to md: %w", err)
 	}
 
-	out, err := glamour.Render(string(md), "dark")
+	out, err = glamour.Render(string(md), "dark")
+	if err != nil {
+		return "", fmt.Errorf("glamour md render: %w", err)
+	}
 
-	return out, err
+	return out, nil
 }

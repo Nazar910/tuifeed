@@ -136,10 +136,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.article.down()
 			}
 		case "enter":
-			if m.mode == RssSelect {
+			switch m.mode {
+			case RssSelect:
 				m.rssSelected = m.rssCursor
 				m.mode = ArticleSelect
-			} else if m.mode == ArticleSelect {
+			case ArticleSelect:
 				m.articleSelected = m.articleCursor
 				l := m.rssItems[m.rssSelected].Channel.Items[m.articleSelected].Link
 				return m, func() tea.Msg {
@@ -187,7 +188,6 @@ func renderRssSelect(m Model) string {
 	var sb strings.Builder
 
 	for i, rss := range m.rssItems {
-
 		cursor := " "
 		if i == m.rssCursor {
 			cursor = ">"

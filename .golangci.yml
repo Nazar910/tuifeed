@@ -21,6 +21,8 @@ linters:
     - varnamelen
     # Deprecated in favor of gomodguard_v2.
     - gomodguard
+    # Flags idiomatic Go pattern for propagating deferred Close() errors
+    - nonamedreturns
   settings:
     cyclop:
       max-complexity: 15
