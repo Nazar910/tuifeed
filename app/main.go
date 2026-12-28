@@ -1,3 +1,4 @@
+// Package main runs the tuifeed terminal RSS reader application.
 package main
 
 import (
@@ -13,7 +14,8 @@ import (
 func main() {
 	svc := feed.NewService("data/feeds.json", &http.Client{})
 	p := tea.NewProgram(tui.InitialModel(svc))
-	if _, err := p.Run(); err != nil {
+	_, err := p.Run()
+	if err != nil {
 		log.Fatalf("Got unexpected error: %v", err)
 	}
 }

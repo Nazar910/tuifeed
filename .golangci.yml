@@ -75,6 +75,8 @@ linters:
           disabled: true
         - name: unhandled-error
           disabled: true
+        - name: enforce-switch-style
+          disabled: true
   exclusions:
     generated: strict
     rules:

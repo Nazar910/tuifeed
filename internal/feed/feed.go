@@ -1,3 +1,4 @@
+// Package feed fetches and parses RSS feeds and renders linked articles.
 package feed
 
 import (
@@ -10,13 +11,15 @@ import (
 	"os"
 
 	"charm.land/glamour/v2"
-	htmlToMd "github.com/JohannesKaufmann/html-to-markdown/v2"
+	htmltomd "github.com/JohannesKaufmann/html-to-markdown/v2"
 )
 
+// RSS represents the root element of an RSS feed document.
 type RSS struct {
 	Channel Channel `xml:"channel"`
 }
 
+// Channel contains metadata and articles for a single RSS feed.
 type Channel struct {
 	Title       string `xml:"title"`
 	Link        string `xml:"link"`
@@ -25,6 +28,7 @@ type Channel struct {
 	Image       Image  `xml:"image"`
 }
 
+// Item represents a single entry in an RSS channel.
 type Item struct {
 	Title       string `xml:"title"`
 	Link        string `xml:"link"`
@@ -33,18 +37,78 @@ type Item struct {
 	GUID        string `xml:"guid"`
 }
 
+// Image represents the channel logo metadata in an RSS feed.
 type Image struct {
 	URL   string `xml:"url"`
 	Title string `xml:"title"`
 }
 
+// Service loads RSS feed definitions and fetches feeds and articles over HTTP.
 type Service struct {
 	feedsPath  string
 	httpClient *http.Client
 }
 
+// NewService constructs a Service that reads feed URLs from feedsPath using httpClient.
 func NewService(feedsPath string, httpClient *http.Client) *Service {
 	return &Service{feedsPath: feedsPath, httpClient: httpClient}
+}
+
+// FetchRSSItems reads configured feed URLs and fetches and decodes each RSS feed.
+func (s Service) FetchRSSItems(ctx context.Context) ([]RSS, error) {
+	feeds, err := s.readFeeds()
+	if err != nil {
+		return []RSS{}, err
+	}
+
+	rssItems := make([]RSS, len(feeds))
+
+	for i, feedURL := range feeds {
+		rss, err := s.fetchFeed(ctx, feedURL)
+		if err != nil {
+			return nil, fmt.Errorf("failed to fetch rss for %s: %w", feedURL, err)
+		}
+
+		rssItems[i] = rss
+	}
+
+	if len(rssItems) == 0 {
+		return []RSS{}, ErrNoFeeds
+	}
+
+	return rssItems, nil
+}
+
+// FetchArticle downloads the HTML article at url and renders it for terminal display.
+func (s Service) FetchArticle(ctx context.Context, url string) (out string, err error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, http.NoBody)
+	if err != nil {
+		return "", fmt.Errorf("fetch article http request: %w", err)
+	}
+
+	response, err := s.httpClient.Do(request)
+	if err != nil {
+		return "", fmt.Errorf("fetch article http: %w", err)
+	}
+
+	defer func() {
+		cerr := response.Body.Close()
+		if cerr != nil {
+			err = errors.Join(err, fmt.Errorf("close response error: %w", cerr))
+		}
+	}()
+
+	md, err := htmltomd.ConvertReader(response.Body)
+	if err != nil {
+		return "", fmt.Errorf("error while converting html to md: %w", err)
+	}
+
+	out, err = glamour.Render(string(md), "dark")
+	if err != nil {
+		return "", fmt.Errorf("glamour md render: %w", err)
+	}
+
+	return out, nil
 }
 
 func (s Service) fetchFeed(ctx context.Context, url string) (rss RSS, err error) {
@@ -92,59 +156,4 @@ func (s Service) readFeeds() (feeds []string, err error) {
 	}
 
 	return feeds, nil
-}
-
-func (s Service) FetchRSSItems(ctx context.Context) ([]RSS, error) {
-	feeds, err := s.readFeeds()
-	if err != nil {
-		return []RSS{}, err
-	}
-
-	rssItems := make([]RSS, len(feeds))
-
-	for i, feedURL := range feeds {
-		rss, err := s.fetchFeed(ctx, feedURL)
-		if err != nil {
-			return nil, fmt.Errorf("failed to fetch rss for %s", feedURL)
-		}
-
-		rssItems[i] = rss
-	}
-
-	if len(rssItems) == 0 {
-		return []RSS{}, errors.New("failed to fetch any rss")
-	}
-
-	return rssItems, nil
-}
-
-func (s Service) FetchArticle(ctx context.Context, url string) (out string, err error) {
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, http.NoBody)
-	if err != nil {
-		return "", fmt.Errorf("fetch article http request: %w", err)
-	}
-
-	response, err := s.httpClient.Do(request)
-	if err != nil {
-		return "", fmt.Errorf("fetch article http: %w", err)
-	}
-
-	defer func() {
-		cerr := response.Body.Close()
-		if cerr != nil {
-			err = errors.Join(err, fmt.Errorf("close response error: %w", cerr))
-		}
-	}()
-
-	md, err := htmlToMd.ConvertReader(response.Body)
-	if err != nil {
-		return "", fmt.Errorf("error while converting html to md: %w", err)
-	}
-
-	out, err = glamour.Render(string(md), "dark")
-	if err != nil {
-		return "", fmt.Errorf("glamour md render: %w", err)
-	}
-
-	return out, nil
 }
