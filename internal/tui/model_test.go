@@ -3,15 +3,9 @@ package tui_test
 import (
 	"context"
 	"errors"
-	"reflect"
-	"strings"
 	"testing"
-	"unicode/utf8"
-
-	tea "charm.land/bubbletea/v2"
 
 	"tuifeed/internal/feed"
-	"tuifeed/internal/tui"
 )
 
 type fakeFetcher struct {
@@ -61,49 +55,6 @@ func sampleFeeds() []feed.RSS {
 	}
 }
 
-func keyMsg(key string) tea.KeyPressMsg {
-	switch key {
-	case "enter":
-		return tea.KeyPressMsg{Code: tea.KeyEnter}
-	case "esc":
-		return tea.KeyPressMsg{Code: tea.KeyEscape}
-	case "ctrl+c":
-		return tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}
-	default:
-		r, _ := utf8.DecodeRuneInString(key)
-		return tea.KeyPressMsg{Code: r, Text: key}
-	}
-}
-
-func loadModel(t *testing.T, fetcher tui.FeedFetcher) tea.Model {
-	t.Helper()
-
-	var m tea.Model = tui.InitialModel(fetcher)
-
-	cmd := m.Init()
-	if cmd == nil {
-		t.Fatal("Init() returned nil cmd")
-	}
-
-	m, _ = m.Update(cmd())
-	m, _ = m.Update(tea.WindowSizeMsg{Width: 80, Height: 2})
-
-	return m
-}
-
-func assertQuitCmd(t *testing.T, cmd tea.Cmd) {
-	t.Helper()
-
-	if cmd == nil {
-		t.Fatal("expected quit cmd, got nil")
-	}
-
-	msg := cmd()
-	if _, ok := msg.(tea.QuitMsg); !ok {
-		t.Fatalf("expected tea.QuitMsg, got %T", msg)
-	}
-}
-
 func TestModel_BrowseAndBackNavigation(t *testing.T) {
 	t.Parallel()
 
@@ -111,50 +62,66 @@ func TestModel_BrowseAndBackNavigation(t *testing.T) {
 		feeds:       sampleFeeds(),
 		articleBody: "Article headline\nArticle body",
 	}
-	m := loadModel(t, fake)
+	h := newHarness(t, fake)
 
-	// Feed list displays loaded feeds.
-	if view := m.View().Content; !strings.Contains(view, "Feed One") || !strings.Contains(view, "Feed Two") {
-		t.Fatalf("feed list missing feeds:\n%s", view)
+	// Feed list displays loaded feeds with first item selected.
+	h.assertTitle("Feeds")
+	h.assertItemsVisible("Feed One", "Feed Two")
+	h.assertSelectedItem("Feed One")
+
+	// Move to second feed and open its article list.
+	h.press("j")
+	h.assertSelectedItem("Feed Two")
+
+	h.press("enter")
+	h.assertTitle("Feed Two")
+	h.assertItemsVisible("Two-A", "Two-B")
+	h.assertItemsAbsent("Feed One", "One-A")
+	h.assertSelectedItem("Two-A")
+
+	// Select second article -> fetches its URL and shows viewport content.
+	h.press("j")
+	h.assertSelectedItem("Two-B")
+
+	h.press("enter")
+	h.runCmd()
+
+	h.assertFetchedURLs("https://two.example.com/b")
+	h.assertViewportLines("Article headline", "Article body")
+
+	// Esc steps back to article list with selection preserved.
+	h.press("esc")
+	h.assertTitle("Feed Two")
+	h.assertItemsVisible("Two-A", "Two-B")
+	h.assertSelectedItem("Two-B")
+
+	// Second esc steps back to feed list with selection preserved.
+	h.press("esc")
+	h.assertTitle("Feeds")
+	h.assertItemsVisible("Feed One", "Feed Two")
+	h.assertSelectedItem("Feed Two")
+}
+
+func TestModel_ArticleViewportScrolling(t *testing.T) {
+	t.Parallel()
+
+	fake := &fakeFetcher{
+		feeds:       sampleFeeds(),
+		articleBody: "Line 1\nLine 2\nLine 3\nLine 4",
 	}
+	h := newHarness(t, fake)
 
-	// Select second feed -> shows its articles.
-	m, _ = m.Update(keyMsg("j"))
-	m, _ = m.Update(keyMsg("enter"))
-	if view := m.View().Content; !strings.Contains(view, "Two-A") || !strings.Contains(view, "Two-B") {
-		t.Fatalf("article list missing Feed Two articles:\n%s", view)
-	}
+	h.press("enter", "enter")
+	h.runCmd()
 
-	// Select second article -> fetches its URL and shows body.
-	m, _ = m.Update(keyMsg("j"))
+	h.resize(80, 2)
+	h.assertViewportLines("Line 1", "Line 2")
 
-	var cmd tea.Cmd
-	m, cmd = m.Update(keyMsg("enter"))
-	if cmd == nil {
-		t.Fatal("expected FetchArticle cmd on enter, got nil")
-	}
+	h.press("j")
+	h.assertViewportLines("Line 2", "Line 3")
 
-	m, _ = m.Update(cmd())
-
-	wantURLs := []string{"https://two.example.com/b"}
-	if !reflect.DeepEqual(fake.fetchedURLs, wantURLs) {
-		t.Fatalf("fetched URLs = %v, want %v", fake.fetchedURLs, wantURLs)
-	}
-
-	if view := m.View().Content; !strings.Contains(view, "Article headline") {
-		t.Fatalf("article view missing content:\n%s", view)
-	}
-
-	// Esc steps back through article list and feed list.
-	m, _ = m.Update(keyMsg("esc"))
-	if view := m.View().Content; !strings.Contains(view, "Two-A") {
-		t.Fatalf("expected article list after esc, got:\n%s", view)
-	}
-
-	m, _ = m.Update(keyMsg("esc"))
-	if view := m.View().Content; !strings.Contains(view, "Feed One") {
-		t.Fatalf("expected feed list after second esc, got:\n%s", view)
-	}
+	h.press("k")
+	h.assertViewportLines("Line 1", "Line 2")
 }
 
 func TestModel_ErrorsQuit(t *testing.T) {
@@ -164,15 +131,9 @@ func TestModel_ErrorsQuit(t *testing.T) {
 		t.Parallel()
 
 		fake := &fakeFetcher{feedsErr: errors.New("failed to load feeds")}
+		h := newHarness(t, fake)
 
-		var m tea.Model = tui.InitialModel(fake)
-
-		m, cmd := m.Update(m.Init()())
-		assertQuitCmd(t, cmd)
-
-		if !strings.Contains(m.View().Content, "failed to load feeds") {
-			t.Fatalf("View() = %q, want feed error", m.View().Content)
-		}
+		h.assertQuitWithError("failed to load feeds")
 	})
 
 	t.Run("article load error", func(t *testing.T) {
@@ -182,18 +143,12 @@ func TestModel_ErrorsQuit(t *testing.T) {
 			feeds:      sampleFeeds(),
 			articleErr: errors.New("failed to load article"),
 		}
-		m := loadModel(t, fake)
+		h := newHarness(t, fake)
 
-		m, _ = m.Update(keyMsg("enter"))
+		h.press("enter", "enter")
+		h.runCmd()
 
-		var cmd tea.Cmd
-		m, cmd = m.Update(keyMsg("enter"))
-		m, quitCmd := m.Update(cmd())
-		assertQuitCmd(t, quitCmd)
-
-		if !strings.Contains(m.View().Content, "failed to load article") {
-			t.Fatalf("View() = %q, want article error", m.View().Content)
-		}
+		h.assertQuitWithError("failed to load article")
 	})
 }
 
@@ -204,9 +159,9 @@ func TestModel_Quit(t *testing.T) {
 		t.Run(key, func(t *testing.T) {
 			t.Parallel()
 
-			m := loadModel(t, &fakeFetcher{feeds: sampleFeeds()})
-			_, cmd := m.Update(keyMsg(key))
-			assertQuitCmd(t, cmd)
+			h := newHarness(t, &fakeFetcher{feeds: sampleFeeds()})
+			h.press(key)
+			h.assertQuit()
 		})
 	}
 }
