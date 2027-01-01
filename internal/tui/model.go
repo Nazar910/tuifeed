@@ -3,9 +3,9 @@ package tui
 
 import (
 	"context"
-	"fmt"
-	"strings"
 
+	"charm.land/bubbles/v2/list"
+	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
 
 	"tuifeed/internal/feed"
@@ -24,45 +24,13 @@ type Model struct {
 	fetcher FeedFetcher
 
 	mode mode
-	// article body in view mode
-	// each elem is a line
-	body []string
 
-	article article
+	feedList    list.Model
+	articleList list.Model
 
-	rssItems []feed.RSS
-
-	rssCursor   int
-	rssSelected int
-
-	articleCursor   int
-	articleSelected int
+	viewport viewport.Model
 
 	err error
-}
-
-type article struct {
-	start      int
-	viewHeight int
-	bodyLen    int
-	step       int
-}
-
-func (a *article) up() {
-	step := a.step
-	if a.start-a.step < 0 {
-		step = a.start
-	}
-	a.start -= step
-}
-
-func (a *article) down() {
-	step := a.step
-	end := a.start + a.viewHeight
-	if end+a.step >= a.bodyLen {
-		step = a.bodyLen - end
-	}
-	a.start += step
 }
 
 // FeedFetcher retrieves RSS feeds and rendered article content for the TUI.
@@ -73,14 +41,29 @@ type FeedFetcher interface {
 
 // InitialModel returns the starting TUI model wired to the given fetcher.
 func InitialModel(fetcher FeedFetcher) Model {
-	return Model{fetcher: fetcher}
+	feedList := list.New(nil, list.NewDefaultDelegate(), 0, 0)
+	feedList.Title = "Feeds"
+	feedList.DisableQuitKeybindings()
+	feedList.SetFilteringEnabled(false)
+
+	articleList := list.New(nil, list.NewDefaultDelegate(), 0, 0)
+	articleList.Title = "Articles"
+	articleList.DisableQuitKeybindings()
+	articleList.SetFilteringEnabled(false)
+
+	return Model{
+		fetcher:     fetcher,
+		feedList:    feedList,
+		articleList: articleList,
+		viewport:    viewport.New(),
+	}
 }
 
 type errMsg struct{ err error }
 
 type (
 	rssLoadSuccess     struct{ rssItems []feed.RSS }
-	articleLoadSuccess struct{ body []string }
+	articleLoadSuccess struct{ body string }
 )
 
 // Init starts loading RSS feeds when the TUI program begins.
@@ -102,21 +85,21 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.err = msg.err
 		return m, tea.Quit
 	case rssLoadSuccess:
-		m.rssItems = msg.rssItems
+		cmd := m.feedList.SetItems(toRSSItems(msg.rssItems))
 		m.mode = rssSelect
-		return m, nil
+		return m, cmd
 	case articleLoadSuccess:
-		m.body = msg.body
-		m.article.bodyLen = len(m.body)
-		m.article.step = 10
-		m.article.start = 0
+		m.viewport.SetContent(msg.body)
+		m.viewport.GotoTop()
 		m.mode = articleView
 		return m, nil
 	case tea.WindowSizeMsg:
-		// reset to the start of the article for now
-		m.article.viewHeight = msg.Height
+		m.feedList.SetSize(msg.Width, msg.Height)
+		m.articleList.SetSize(msg.Width, msg.Height)
+		m.viewport.SetWidth(msg.Width)
+		m.viewport.SetHeight(msg.Height)
 	case tea.KeyPressMsg:
-		return m.handleKeyPress(msg.String())
+		return m.handleKeyPress(msg)
 	}
 
 	return m, nil
@@ -130,13 +113,11 @@ func (m Model) View() tea.View {
 	case m.err != nil:
 		content = m.err.Error()
 	case m.mode == rssSelect:
-		content = renderRssSelect(m)
+		content = m.feedList.View()
 	case m.mode == articleSelect:
-		content = renderArticleSelect(m)
+		content = m.articleList.View()
 	case m.mode == articleView:
-		content = renderArticleView(m)
-	default:
-		content = "There will be list of articles here someday"
+		content = m.viewport.View()
 	}
 
 	v := tea.NewView(content)
@@ -145,49 +126,33 @@ func (m Model) View() tea.View {
 	return v
 }
 
-func (m Model) moveUp() (tea.Model, tea.Cmd) {
-	if m.mode == rssSelect && m.rssCursor > 0 {
-		m.rssCursor--
-	}
-	if m.mode == articleSelect && m.articleCursor > 0 {
-		m.articleCursor--
-	}
-	if m.mode == articleView {
-		m.article.up()
-	}
-
-	return m, nil
-}
-
-func (m Model) moveDown() (tea.Model, tea.Cmd) {
-	if m.mode == rssSelect && m.rssCursor < len(m.rssItems)-1 {
-		m.rssCursor++
-	}
-	if m.mode == articleSelect && m.articleCursor < len(m.rssItems[m.rssSelected].Channel.Items)-1 {
-		m.articleCursor++
-	}
-	if m.mode == articleView {
-		m.article.down()
-	}
-
-	return m, nil
-}
-
 func (m Model) handleEnter() (tea.Model, tea.Cmd) {
 	switch m.mode {
 	case rssSelect:
-		m.rssSelected = m.rssCursor
+		selected, ok := m.feedList.SelectedItem().(rssItem)
+		if !ok {
+			return m, nil
+		}
+
+		cmd := m.articleList.SetItems(toArticleItems(selected.rss.Channel.Items))
+		m.articleList.ResetSelected()
+		m.articleList.Title = selected.Title()
+
 		m.mode = articleSelect
+
+		return m, cmd
 	case articleSelect:
-		m.articleSelected = m.articleCursor
-		l := m.rssItems[m.rssSelected].Channel.Items[m.articleSelected].Link
+		selected, ok := m.articleList.SelectedItem().(articleItem)
+		if !ok {
+			return m, nil
+		}
 		return m, func() tea.Msg {
-			body, err := m.fetcher.FetchArticle(context.TODO(), l)
+			body, err := m.fetcher.FetchArticle(context.TODO(), selected.item.Link)
 			if err != nil {
 				return errMsg{err}
 			}
 
-			return articleLoadSuccess{body: strings.Split(body, "\n")}
+			return articleLoadSuccess{body: body}
 		}
 	case articleView: // no-op
 	}
@@ -195,64 +160,34 @@ func (m Model) handleEnter() (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m Model) handleKeyPress(key string) (tea.Model, tea.Cmd) {
-	switch key {
+func (m Model) updateActiveComponent(msg tea.Msg) (tea.Model, tea.Cmd) {
+	var cmd tea.Cmd
+
+	switch m.mode {
+	case rssSelect:
+		m.feedList, cmd = m.feedList.Update(msg)
+	case articleSelect:
+		m.articleList, cmd = m.articleList.Update(msg)
+	case articleView:
+		m.viewport, cmd = m.viewport.Update(msg)
+	}
+
+	return m, cmd
+}
+
+func (m Model) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	switch msg.String() {
 	case "ctrl+c", "q":
 		return m, tea.Quit
-	case "up", "k":
-		return m.moveUp()
-	case "down", "j":
-		return m.moveDown()
 	case "enter":
 		return m.handleEnter()
 	case "esc":
-		if m.mode > 0 {
+		if m.mode > rssSelect {
 			m.mode--
 		}
-	default: // no-op
+	default:
+		return m.updateActiveComponent(msg)
 	}
 
 	return m, nil
-}
-
-func renderRssSelect(m Model) string {
-	var sb strings.Builder
-
-	for i, rss := range m.rssItems {
-		cursor := " "
-		if i == m.rssCursor {
-			cursor = ">"
-		}
-		checked := " "
-		if i == m.rssSelected {
-			checked = "x"
-		}
-		s := fmt.Sprintf("%s [%s] %s\n", cursor, checked, rss.Channel.Title)
-		sb.WriteString(s)
-	}
-
-	return sb.String()
-}
-
-func renderArticleSelect(m Model) string {
-	var sb strings.Builder
-
-	for i, item := range m.rssItems[m.rssSelected].Channel.Items {
-		cursor := " "
-		if i == m.articleCursor {
-			cursor = ">"
-		}
-		checked := " "
-		if i == m.articleSelected {
-			checked = "x"
-		}
-		s := fmt.Sprintf("%s [%s] %s\n", cursor, checked, item.Title)
-		sb.WriteString(s)
-	}
-
-	return sb.String()
-}
-
-func renderArticleView(m Model) string {
-	return strings.Join(m.body[m.article.start:m.article.start+m.article.viewHeight], "\n")
 }
