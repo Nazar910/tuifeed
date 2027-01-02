@@ -7,8 +7,10 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"os"
+	"strconv"
 	"sync"
 
 	"charm.land/glamour/v2"
@@ -18,6 +20,21 @@ import (
 // RSS represents the root element of an RSS feed document.
 type RSS struct {
 	Channel Channel `xml:"channel"`
+}
+
+// LogValue implements slog.LogValuer for RSS.
+func (r RSS) LogValue() slog.Value {
+	items := make([]slog.Attr, len(r.Channel.Items))
+	for idx, item := range r.Channel.Items {
+		items[idx] = slog.Any(strconv.Itoa(idx), item)
+	}
+
+	return slog.GroupValue(
+		slog.String("title", r.Channel.Title),
+		slog.String("link", r.Channel.Link),
+		slog.Int("item_count", len(r.Channel.Items)),
+		slog.Attr{Key: "items", Value: slog.GroupValue(items...)},
+	)
 }
 
 // Channel contains metadata and articles for a single RSS feed.
@@ -38,6 +55,15 @@ type Item struct {
 	GUID        string `xml:"guid"`
 }
 
+// LogValue implements slog.LogValuer for Item.
+func (i Item) LogValue() slog.Value {
+	return slog.GroupValue(
+		slog.String("title", i.Title),
+		slog.String("link", i.Link),
+		slog.String("description", i.Description),
+	)
+}
+
 // Image represents the channel logo metadata in an RSS feed.
 type Image struct {
 	URL   string `xml:"url"`
@@ -48,11 +74,12 @@ type Image struct {
 type Service struct {
 	feedsPath  string
 	httpClient *http.Client
+	logger     *slog.Logger
 }
 
 // NewService constructs a Service that reads feed URLs from feedsPath using httpClient.
-func NewService(feedsPath string, httpClient *http.Client) *Service {
-	return &Service{feedsPath: feedsPath, httpClient: httpClient}
+func NewService(feedsPath string, httpClient *http.Client, logger *slog.Logger) *Service {
+	return &Service{feedsPath: feedsPath, httpClient: httpClient, logger: logger}
 }
 
 // FetchRSSItems reads configured feed URLs and fetches and decodes each RSS feed.
@@ -81,6 +108,7 @@ func (s Service) FetchRSSItems(ctx context.Context) ([]RSS, error) {
 				cancel()
 				return
 			}
+			s.logger.DebugContext(ctx, "fetched feed", "url", feedURL, "rss", rss)
 
 			rssItems[i] = rss
 		})

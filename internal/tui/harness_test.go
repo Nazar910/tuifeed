@@ -1,6 +1,7 @@
 package tui_test
 
 import (
+	"log/slog"
 	"reflect"
 	"regexp"
 	"strings"
@@ -24,7 +25,7 @@ type tuiHarness struct {
 func newHarness(t *testing.T, fake *fakeFetcher) *tuiHarness {
 	t.Helper()
 
-	var m tea.Model = tui.InitialModel(fake)
+	var m tea.Model = tui.InitialModel(fake, slog.New(slog.DiscardHandler))
 
 	initCmd := m.Init()
 	if initCmd == nil {

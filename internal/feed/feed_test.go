@@ -2,6 +2,7 @@ package feed_test
 
 import (
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -104,7 +105,7 @@ func TestService_FetchRSSItems_Success(t *testing.T) {
 		srv.URL + "/feed2.xml",
 	})
 
-	svc := feed.NewService(feedsPath, srv.Client())
+	svc := feed.NewService(feedsPath, srv.Client(), slog.New(slog.DiscardHandler))
 
 	got, err := svc.FetchRSSItems(t.Context())
 	if err != nil {
@@ -162,7 +163,7 @@ func TestService_FetchRSSItems_Errors(t *testing.T) {
 		t.Parallel()
 
 		missingPath := filepath.Join(t.TempDir(), "does-not-exist.json")
-		svc := feed.NewService(missingPath, http.DefaultClient)
+		svc := feed.NewService(missingPath, http.DefaultClient, slog.New(slog.DiscardHandler))
 
 		_, err := svc.FetchRSSItems(t.Context())
 		if err == nil {
@@ -174,7 +175,7 @@ func TestService_FetchRSSItems_Errors(t *testing.T) {
 		t.Parallel()
 
 		feedsPath := writeFeedsFile(t, "{not-valid-json")
-		svc := feed.NewService(feedsPath, http.DefaultClient)
+		svc := feed.NewService(feedsPath, http.DefaultClient, slog.New(slog.DiscardHandler))
 
 		_, err := svc.FetchRSSItems(t.Context())
 		if err == nil {
@@ -186,7 +187,7 @@ func TestService_FetchRSSItems_Errors(t *testing.T) {
 		t.Parallel()
 
 		feedsPath := writeFeedURLsFile(t, []string{})
-		svc := feed.NewService(feedsPath, http.DefaultClient)
+		svc := feed.NewService(feedsPath, http.DefaultClient, slog.New(slog.DiscardHandler))
 
 		_, err := svc.FetchRSSItems(t.Context())
 		if err == nil {
@@ -203,7 +204,7 @@ func TestService_FetchRSSItems_Errors(t *testing.T) {
 		t.Cleanup(srv.Close)
 
 		feedsPath := writeFeedURLsFile(t, []string{srv.URL})
-		svc := feed.NewService(feedsPath, srv.Client())
+		svc := feed.NewService(feedsPath, srv.Client(), slog.New(slog.DiscardHandler))
 
 		_, err := svc.FetchRSSItems(t.Context())
 		if err == nil {
@@ -220,7 +221,7 @@ func TestService_FetchRSSItems_Errors(t *testing.T) {
 		srv.Close()
 
 		feedsPath := writeFeedURLsFile(t, []string{closedURL})
-		svc := feed.NewService(feedsPath, client)
+		svc := feed.NewService(feedsPath, client, slog.New(slog.DiscardHandler))
 
 		_, err := svc.FetchRSSItems(t.Context())
 		if err == nil {
@@ -245,7 +246,7 @@ func TestService_FetchArticle_Success(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	svc := feed.NewService("", srv.Client())
+	svc := feed.NewService("", srv.Client(), slog.New(slog.DiscardHandler))
 
 	got, err := svc.FetchArticle(t.Context(), srv.URL)
 	if err != nil {
@@ -274,7 +275,7 @@ func TestService_FetchArticle_Errors(t *testing.T) {
 		client := srv.Client()
 		srv.Close()
 
-		svc := feed.NewService("", client)
+		svc := feed.NewService("", client, slog.New(slog.DiscardHandler))
 
 		_, err := svc.FetchArticle(t.Context(), closedURL)
 		if err == nil {
@@ -285,7 +286,7 @@ func TestService_FetchArticle_Errors(t *testing.T) {
 	t.Run("invalid url", func(t *testing.T) {
 		t.Parallel()
 
-		svc := feed.NewService("", http.DefaultClient)
+		svc := feed.NewService("", http.DefaultClient, slog.New(slog.DiscardHandler))
 
 		_, err := svc.FetchArticle(t.Context(), "://bad-url")
 		if err == nil {

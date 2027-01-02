@@ -3,6 +3,7 @@ package tui
 
 import (
 	"context"
+	"log/slog"
 
 	"charm.land/bubbles/v2/list"
 	"charm.land/bubbles/v2/viewport"
@@ -22,6 +23,7 @@ const (
 // Model holds the state of the tuifeed Bubble Tea application.
 type Model struct {
 	fetcher FeedFetcher
+	logger  *slog.Logger
 
 	mode mode
 
@@ -40,7 +42,7 @@ type FeedFetcher interface {
 }
 
 // InitialModel returns the starting TUI model wired to the given fetcher.
-func InitialModel(fetcher FeedFetcher) Model {
+func InitialModel(fetcher FeedFetcher, logger *slog.Logger) Model {
 	feedList := list.New(nil, list.NewDefaultDelegate(), 0, 0)
 	feedList.Title = "Feeds"
 	feedList.DisableQuitKeybindings()
@@ -53,6 +55,7 @@ func InitialModel(fetcher FeedFetcher) Model {
 
 	return Model{
 		fetcher:     fetcher,
+		logger:      logger,
 		feedList:    feedList,
 		articleList: articleList,
 		viewport:    viewport.New(),
