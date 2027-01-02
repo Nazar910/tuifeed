@@ -55,15 +55,14 @@ func run(logFile string) (err error) {
 	return nil
 }
 
-func prepareLogger(logFile string) (logger *slog.Logger, closer func() error, err error) {
+func prepareLogger(logFile string) (*slog.Logger, func() error, error) {
 	noop := func() error { return nil }
 	if logFile == "" {
 		return slog.New(slog.DiscardHandler), noop, nil
 	}
 
-	var f *os.File
 	//nolint:gosec // Log file path is explicitly provided by the user via environment variable.
-	f, err = os.OpenFile(logFile, os.O_CREATE|os.O_WRONLY|os.O_APPEND, logFilePerm)
+	f, err := os.OpenFile(logFile, os.O_CREATE|os.O_WRONLY|os.O_APPEND, logFilePerm)
 	if err != nil {
 		return nil, noop, fmt.Errorf("open logFile error: %w", err)
 	}
