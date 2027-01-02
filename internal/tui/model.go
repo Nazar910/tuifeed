@@ -48,7 +48,10 @@ func InitialModel(fetcher FeedFetcher, logger *slog.Logger) Model {
 	feedList.DisableQuitKeybindings()
 	feedList.SetFilteringEnabled(false)
 
-	articleList := list.New(nil, list.NewDefaultDelegate(), 0, 0)
+	articleDelegate := list.NewDefaultDelegate()
+	articleDelegate.ShowDescription = false
+
+	articleList := list.New(nil, articleDelegate, 0, 0)
 	articleList.Title = "Articles"
 	articleList.DisableQuitKeybindings()
 	articleList.SetFilteringEnabled(false)
